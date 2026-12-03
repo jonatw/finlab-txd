@@ -1,8 +1,8 @@
 {
-  "px_as_of": "2026-12-02",
+  "px_as_of": "2026-12-03",
   "move_as_of": "2026-12-02",
-  "for_session": "2026-12-03",
-  "for_session_weekday": "週四",
+  "for_session": "2026-12-04",
+  "for_session_weekday": "週五",
   "for_session_approx": false,
   "target_exposure": 0.0,
   "prev_exposure": 0.0,
@@ -10,25 +10,27 @@
   "action": "不需調倉",
   "pos_text": "🚨 高波動關機 / 空手",
   "spine": {
-    "value": 0.0,
-    "index_close": 41252.01,
+    "value": 0.33,
+    "index_close": 42043.09,
     "ma": {
-      "60": 44905.9,
-      "120": 44949.49,
-      "200": 41909.87
+      "60": 44830.76,
+      "120": 44939.64,
+      "200": 41959.11
     },
-    "above_ma": [],
-    "n_above": 0
+    "above_ma": [
+      200
+    ],
+    "n_above": 1
   },
   "move": {
-    "value": 91.4,
+    "value": 89.4,
     "median252": 74.0,
     "regime": "常波",
     "mult": 1
   },
   "dtp": {
-    "percentile": 97.2,
-    "atr_pct": 4.18,
+    "percentile": 96.0,
+    "atr_pct": 4.01,
     "threshold_pct": 4,
     "gated_next": true,
     "regime": "🚨 市場發瘋(關機)",
@@ -41,16 +43,16 @@
     "note": "TXD paper-lane 起算 2026-06-17(紙上追蹤,非實單對帳)。已過 look-ahead + overfit 兩道稽核;live 期望 Sharpe ~1.35"
   },
   "freshness": {
-    "px_index": "2026-12-02",
+    "px_index": "2026-12-03",
     "move": "2026-12-02",
     "curve_stale": false,
-    "market_latest": "2026-12-02",
-    "move_lag_bdays": 0,
-    "expected_last_session": "2026-12-02",
+    "market_latest": "2026-12-03",
+    "move_lag_bdays": 1,
+    "expected_last_session": "2026-12-03",
     "data_lag_sessions": 0,
     "data_stale": false,
     "suspected_closure": false,
-    "expected_us_session": "2026-12-01",
+    "expected_us_session": "2026-12-02",
     "move_us_lag_sessions": 0,
     "move_stale": false,
     "stale_warn": false,
@@ -59,11 +61,19 @@
       "skipped": false,
       "mismatch": false,
       "taiex_corrections": [],
-      "etf_corrections": [],
+      "etf_corrections": [
+        {
+          "etf": "00631L",
+          "from": "2026-12-03",
+          "n_bars": 1,
+          "old_last_close": 648.414,
+          "new_last_close": 645.8612
+        }
+      ],
       "etf_flags": [],
-      "twse_last_session": "2026-12-02"
+      "twse_last_session": "2026-12-03"
     },
     "note": "MOVE 是美債波動, 正常晚台股 1 個交易日; curve_stale=true 表示策略 curve 還沒重生到最新交易日; data_stale=true 表示 TAIEX 落後台股(XTAI)交易日; move_stale=true 表示 ^MOVE 落後美股(XNYS)交易日(Yahoo 靜默回傳過期 bar)→ data_stale/move_stale 皆進 CI hard-fail gate, 訊號過期先別照做; suspected_closure=true 表示 stale 且 TWSE 也無該日資料(疑似臨時休市未補 market_closures.json); xcheck = TWSE 官方多源驗證(TAIEX 不符自動修正、ETF 不符 flag);xcheck.mismatch=true → ETF 對照線疑壞,人工 review"
   },
-  "generated_at": "2026-12-03T00:37:28+08:00"
+  "generated_at": "2026-12-03T16:05:02+08:00"
 }

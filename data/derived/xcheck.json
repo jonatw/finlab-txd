@@ -1,9 +1,17 @@
 {
   "validated": true,
   "skipped": false,
-  "twse_last_session": "2026-12-02",
+  "twse_last_session": "2026-12-03",
   "taiex_corrections": [],
-  "etf_corrections": [],
+  "etf_corrections": [
+    {
+      "etf": "00631L",
+      "from": "2026-12-03",
+      "n_bars": 1,
+      "old_last_close": 648.414,
+      "new_last_close": 645.8612
+    }
+  ],
   "etf_flags": [],
   "etf_exdiv": [],
   "mismatch": false
