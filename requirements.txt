@@ -1,4 +1,4 @@
-pandas==3.1.1
+pandas==3.1.2
 numpy==2.5.5
 yfinance==1.8.0
 # scipy / scikit-learn 不是本專案直接 import 的:它們是 yfinance 的 repair=True 所需。
