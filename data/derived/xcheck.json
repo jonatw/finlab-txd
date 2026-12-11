@@ -2,7 +2,16 @@
   "validated": true,
   "skipped": false,
   "twse_last_session": "2026-12-10",
-  "taiex_corrections": [],
+  "taiex_corrections": [
+    {
+      "date": "2026-12-10",
+      "old_close": 39006.05,
+      "new_close": 38880.12,
+      "pt_diff": 125.93,
+      "yahoo_ret_pct": 0.96,
+      "twse_ret_pct": 0.64
+    }
+  ],
   "etf_corrections": [],
   "etf_flags": [],
   "etf_exdiv": [],
