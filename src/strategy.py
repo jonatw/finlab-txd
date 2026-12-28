@@ -93,7 +93,7 @@ def next_open_pnl(taiex: pd.DataFrame, exposure: pd.Series) -> pd.Series:
     opn = taiex["open"].reindex(idx.index).astype(float)
     overnight = (opn / idx.shift(1) - 1.0).clip(-0.1, 0.1).fillna(0.0)
     day = (idx / opn - 1.0).clip(-0.1, 0.1).fillna(0.0)
-    pos_overnight = exposure.shift(2).fillna(0.0)
-    pos_day = exposure.shift(1).fillna(0.0)
+    pos_overnight = exposure.shift(2).reindex(idx.index).fillna(0.0)
+    pos_day = exposure.shift(1).reindex(idx.index).fillna(0.0)
     turnover = (pos_day - pos_overnight).abs().fillna(0.0)
-    return pos_overnight * overnight + pos_day * day - turnover * COST_PER_SIDE
+    return (pos_overnight * overnight + pos_day * day - turnover * COST_PER_SIDE).reindex(idx.index)

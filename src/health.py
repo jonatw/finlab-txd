@@ -50,8 +50,10 @@ def evaluate_lane_health(live_nav, p5, dd) -> str:
     # Fixed pre-deploy stop. mdd_full_pct includes live data, so a breach that
     # later bounces would otherwise un-RED even while still through -34.44%.
     mdd_backtest = float(dd.get("mdd_backtest_pct", dd["mdd_full_pct"]))
-    mdd_2016 = float(dd.get("mdd_2016_pct", current))
-    tail = float(dd.get("tail_mdd_pct", current))
+    # Missing optional floors must not default to `current`: that would make
+    # `current <= current + 1e-9` always true and falsely trigger YELLOW.
+    mdd_2016 = float(dd.get("mdd_2016_pct", float("-inf")))
+    tail = float(dd.get("tail_mdd_pct", float("-inf")))
     if current <= mdd_backtest + 1e-9:
         return "RED"
     n = min(len(live_nav), len(p5))

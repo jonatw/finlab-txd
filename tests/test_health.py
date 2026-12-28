@@ -37,6 +37,12 @@ def test_lane_health_green_when_inside_band_and_dd_mild():
     assert evaluate_lane_health([1.0, 1.02], [0.95, 0.94], dd) == "GREEN"
 
 
+def test_lane_health_green_when_optional_floors_missing():
+    """缺 mdd_2016_pct / tail_mdd_pct 時不可把缺值當成 current,否則必誤觸 YELLOW。"""
+    dd = {"current_pct": -8.0, "mdd_full_pct": -34.44, "mdd_backtest_pct": -34.44}
+    assert evaluate_lane_health([1.0, 1.02], [0.95, 0.94], dd) == "GREEN"
+
+
 def test_lane_health_yellow_when_live_below_p5():
     dd = {"current_pct": -12.0, "mdd_2016_pct": -20.0, "mdd_full_pct": -34.44,
           "mdd_backtest_pct": -34.44, "tail_mdd_pct": -27.5}
