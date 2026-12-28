@@ -80,6 +80,26 @@ def test_lane_health_stays_red_after_bounce_through_backtest_stop():
     assert evaluate_lane_health([1.0, 0.69], [0.95, 0.90], dd_recovered) == "RED"
 
 
+def test_lane_health_p5_check_not_frozen_after_horizon():
+    """live 超過 HORIZON(252 格)後 band 不再延長:須比 live_nav[-1] 對 p5[-1],
+    不可凍結在第 252 格(舊 min(n,252)-1 版:第 252 天在帶下就永卡黃、在帶上就永不黃)。"""
+    dd = {"current_pct": -5.0, "mdd_2016_pct": -20.0, "mdd_full_pct": -34.44,
+          "mdd_backtest_pct": -34.44, "tail_mdd_pct": -27.5}  # 回撤全無觸發,只測 p5 這層
+    p5 = [0.95] * 5  # 模擬已走完的 band(短版 HORIZON=5)
+    # band 末格在帶下、之後反彈到帶上 → 必須解黃
+    live_recovered = [1.0, 0.90, 0.90, 0.90, 0.90, 1.01, 1.02]
+    assert evaluate_lane_health(live_recovered, p5, dd) == "GREEN"
+    # band 末格在帶上、之後跌破 → 必須轉黃
+    live_broke = [1.0, 0.97, 0.97, 0.97, 0.97, 0.94, 0.90]
+    assert evaluate_lane_health(live_broke, p5, dd) == "YELLOW"
+    # 對照:未超過 HORIZON 時仍是同期格比較,行為不變
+    assert evaluate_lane_health(live_recovered[:5], p5, dd) == "YELLOW"
+    assert evaluate_lane_health(live_broke[:5], p5, dd) == "GREEN"
+    # 邊界:空 live 或空 band → 不觸發 p5 這層
+    assert evaluate_lane_health([], p5, dd) == "GREEN"
+    assert evaluate_lane_health(live_broke, [], dd) == "GREEN"
+
+
 def test_compute_health_freezes_pre_deploy_mdd_floors(curve):
     health = compute_health(curve)
     dd = health["dd"]
@@ -93,7 +113,8 @@ def test_live_curve_lane_health_is_not_stuck_green(curve):
     """目前 paper-lane 已長期跌破 p5 且回撤接近全期停錶線,不得再輸出 GREEN。"""
     health = compute_health(curve)
     assert health["lane_health"] in {"YELLOW", "RED"}
-    n = len(health["live_nav"])
+    # live 滿一年後 live_nav 會比 band 長;取同步格須走 min(),否則 IndexError
+    n = min(len(health["live_nav"]), len(health["p5"]))
     assert n > 0
     assert health["live_nav"][-1] < health["p5"][n - 1]
     exported = json.loads((ROOT / "site/data/health.json").read_text())

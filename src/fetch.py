@@ -83,6 +83,8 @@ def _read(name: str) -> pd.DataFrame:
     cleaner = drop_weekend_sessions if name == "move.csv" else drop_invalid_tw_sessions
     cleaned = cleaner(df)
     if len(cleaned) != len(df):
+        # 寫回時對齊 crosscheck 的 rounding(taiex/move 2 位、etf 4 位),否則下次 rewrite 出純格式 diff
+        cleaned = cleaned.round(4 if name.startswith("etf_") else 2)
         cleaned.to_csv(RAW / name)
     return cleaned
 
