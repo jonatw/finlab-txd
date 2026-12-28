@@ -6,8 +6,9 @@
  B. DD 斷路器:當前回撤 vs 歷史 MDD(2016+/全期)+ bootstrap 5% 尾 —— 破歷史 MDD = 真正的早期警報。
 
 lane_health(GREEN / YELLOW / RED)對齊 docs/paper-lane-review.md:
-- RED:收盤回撤跌破全期 MDD(預先登記停錶線,MODEL-BREACH)
-- YELLOW:實單跌破同期 p5、當前回撤達 2016+ MDD、或跌破 bootstrap 1 年尾部 MDD
+- RED:收盤回撤跌破 **deploy 前** 全期回測 MDD(預先登記停錶線,MODEL-BREACH)。
+  停錶線固定,不隨 live 把 mdd_full 往下推。
+- YELLOW:實單跌破同期 p5、當前回撤達 **deploy 前** 2016+ MDD、或跌破 bootstrap 1 年尾部 MDD
 - GREEN:以上皆未觸發
 
 確定性(seed 固定);每日重算,band 幾乎不動、live 每天長一格。
@@ -46,10 +47,12 @@ def evaluate_lane_health(live_nav, p5, dd) -> str:
     the full-sample MDD is the pre-registered stop.
     """
     current = float(dd["current_pct"])
-    mdd_full = float(dd["mdd_full_pct"])
+    # Fixed pre-deploy stop. mdd_full_pct includes live data, so a breach that
+    # later bounces would otherwise un-RED even while still through -34.44%.
+    mdd_backtest = float(dd.get("mdd_backtest_pct", dd["mdd_full_pct"]))
     mdd_2016 = float(dd.get("mdd_2016_pct", current))
     tail = float(dd.get("tail_mdd_pct", current))
-    if current <= mdd_full + 1e-9:
+    if current <= mdd_backtest + 1e-9:
         return "RED"
     n = min(len(live_nav), len(p5))
     below_p5 = n > 0 and float(live_nav[n - 1]) < float(p5[n - 1])
@@ -71,14 +74,28 @@ def compute_health(cv: pd.DataFrame) -> dict:
     live = (live / live.iloc[0]) if len(live) else live
 
     dd = nav / nav.cummax() - 1
-    nav16 = nav[nav.index >= "2016-11-01"]
-    dd16 = nav16 / nav16.cummax() - 1
+    # Freeze warning/stop floors on the pre-deploy backtest. Including live data
+    # would let mdd_2016 / mdd_full ratchet down with paper-lane losses, so a
+    # bounce could clear YELLOW/RED while still through the original thresholds.
+    nav_backtest = nav[nav.index < deploy]
+    if len(nav_backtest):
+        dd_backtest = nav_backtest / nav_backtest.cummax() - 1
+        mdd_backtest_pct = round(float(dd_backtest.min() * 100), 2)
+        nav16 = nav_backtest[nav_backtest.index >= "2016-11-01"]
+        dd16 = nav16 / nav16.cummax() - 1
+        mdd_2016_pct = round(float(dd16.min() * 100), 2) if len(dd16) else mdd_backtest_pct
+    else:
+        mdd_backtest_pct = round(float(dd.min() * 100), 2)
+        nav16 = nav[nav.index >= "2016-11-01"]
+        dd16 = nav16 / nav16.cummax() - 1
+        mdd_2016_pct = round(float(dd16.min() * 100), 2)
     boot_mdd = (paths / np.maximum.accumulate(paths, axis=1) - 1).min(axis=1)
 
     dd_payload = {
         "current_pct": round(float(dd.iloc[-1] * 100), 2),
-        "mdd_2016_pct": round(float(dd16.min() * 100), 2),
+        "mdd_2016_pct": mdd_2016_pct,
         "mdd_full_pct": round(float(dd.min() * 100), 2),
+        "mdd_backtest_pct": mdd_backtest_pct,
         "tail_mdd_pct": round(float(np.percentile(boot_mdd, 5) * 100), 2),
     }
     live_nav = [round(float(x), 4) for x in live.values]
@@ -96,7 +113,7 @@ def compute_health(cv: pd.DataFrame) -> dict:
         "live_nav": live_nav,
         "live_dates": [str(d.date()) for d in live.index],
         "dd": dd_payload,
-        "note": "期望帶 = 策略歷史日報酬 block-bootstrap(21日塊×2000)的 1 年累積分布;假設分布不變。實單掉到 p5 下 = 低於回測預期。paper-lane 初期資料少、無統計檢力。lane_health: RED=收盤回撤跌破全期 MDD 停錶線; YELLOW=跌破 p5 或回撤達 2016+/bootstrap 尾; 否則 GREEN。",
+        "note": "期望帶 = 策略歷史日報酬 block-bootstrap(21日塊×2000)的 1 年累積分布;假設分布不變。實單掉到 p5 下 = 低於回測預期。paper-lane 初期資料少、無統計檢力。lane_health: RED=收盤回撤跌破 deploy 前全期回測 MDD 停錶線; YELLOW=跌破 p5 或回撤達 deploy 前 2016+/bootstrap 尾; 否則 GREEN。mdd_full_pct 含 live,僅供對照;停錶線用固定的 mdd_backtest_pct。",
     }
     if "nav_next_open" in cv.columns:
         live_no = cv["nav_next_open"].astype(float)
@@ -122,7 +139,7 @@ def main():
     d = health["dd"]
     print(f"✓ health.json: deploy {health['deploy_date']} | live {len(health['live_nav'])} 天 | "
           f"lane {health['lane_health']} | "
-          f"DD now {d['current_pct']}% (2016 MDD {d['mdd_2016_pct']}%, full {d['mdd_full_pct']}%, tail {d['tail_mdd_pct']}%)")
+          f"DD now {d['current_pct']}% (2016 MDD {d['mdd_2016_pct']}%, backtest {d['mdd_backtest_pct']}%, full {d['mdd_full_pct']}%, tail {d['tail_mdd_pct']}%)")
 
 
 if __name__ == "__main__":

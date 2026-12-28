@@ -23,8 +23,9 @@
       "required": ["current_pct", "mdd_full_pct"],
       "properties": {
         "current_pct": { "type": "number", "description": "當前回撤 %" },
-        "mdd_2016_pct": { "type": "number" },
-        "mdd_full_pct": { "type": "number", "description": "全期歷史最深回撤;當前回撤破此 = 斷路警報" },
+        "mdd_2016_pct": { "type": "number", "description": "deploy 前 2016+ 回測 MDD;固定警戒線,不隨 live 下修" },
+        "mdd_full_pct": { "type": "number", "description": "全期最深回撤(含 live);僅供對照,停錶線用 mdd_backtest_pct" },
+        "mdd_backtest_pct": { "type": "number", "description": "deploy 前全期回測 MDD;預先登記停錶線,固定不隨 live 更新" },
         "tail_mdd_pct": { "type": "number", "description": "bootstrap 估『典型一年內』最深回撤(5% 尾)" }
       }
     }

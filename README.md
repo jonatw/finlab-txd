@@ -48,7 +48,7 @@ GitHub Actions (daily.yml, cron)  ──fetch Yahoo──▶  data/raw/*.csv   (
 TXD 自 2026-06-19 起 PAPER stage。站上 health 面板用 `src/health.py` 產 `site/data/health.json`:
 - **A 實單 vs 回測期望帶**:對策略歷史日報酬 block-bootstrap(21日塊×2000)的 1 年累積 5–95% 帶,疊上 deploy 後實際 NAV;掉到 p5 之下 = 低於回測預期。
 - **B 回撤斷路器**:當前 DD vs 2016/全期 MDD + bootstrap 1yr 尾;破全期 MDD = 真正的早期警報(比 Sharpe 早)。
-- **lane_health**:`signal.json` / `health.json` 依上述檢查動態輸出 GREEN / YELLOW / RED(不再寫死 GREEN)。YELLOW = 跌破 p5 或回撤達 2016+/bootstrap 尾;RED = 收盤回撤跌破全期 MDD 停錶線。
+- **lane_health**:`signal.json` / `health.json` 依上述檢查動態輸出 GREEN / YELLOW / RED(不再寫死 GREEN)。YELLOW = 跌破 p5 或回撤達 deploy 前 2016+/bootstrap 尾;RED = 收盤回撤跌破 deploy 前全期回測 MDD 停錶線(`mdd_backtest_pct`,固定不隨 live 下修)。
 - 誠實:期望帶假設報酬分布不變;paper-lane 初期資料少 = 無統計檢力,先把警戒線畫好。
 
 ## LLM / API 層(全靜態,headers 由 `site/_worker.js` 設)
