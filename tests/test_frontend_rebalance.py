@@ -1,6 +1,9 @@
-"""Dashboard C-rule: 0.67 threshold, but a full exit to 0x always counts.
+"""Dashboard C-rule: 兩格(0.66 門檻)才動手,但目標 0x 一律列入。
 
-The live 0.33x → 0.0x flatten on 2026-11-06 was swallowed because |0-0.33| < 0.67.
+- #46:live 0.33x → 0.0x flatten on 2026-11-06 被舊純 0.67 門檻吞掉(|0-0.33| < 0.67)。
+- #48 ②:nav.json 訊號存兩位小數,0.67 ↔ 1.33(MOVE ×1↔×2 在 ⅔ 倉)差 0.66,也被吞 → 門檻改 0.66-1e-9。
+- #48 ①:live nav.json 每日更新,測試先把 series 切到 date <= 2026-11-06 再餵 cTrades(),
+  不再斷言「11-06 之後永不 re-entry」(下次 re-entry 必假紅)。
 These tests execute the actual JS helpers from site/index.html.
 """
 from __future__ import annotations
@@ -101,6 +104,12 @@ process.stdout.write(JSON.stringify(cases));
 
 
 def test_ctrades_records_2026_11_06_full_exit(html):
+    """#48 ①:斷言對象是「2026-11-06 這筆 0.33x → 0x 平倉」,不是「之後永不 re-entry」。
+
+    live nav.json 每日更新;策略 flatten → re-entry 多在數週內發生,第一次 0→0.67 就是正確行為的假紅。
+    做法:先在 series 尾端 append 一筆 11-06 之後 0.67 的合成 row(模擬 re-entry、當迴歸哨兵),
+    再把全 series 切到 date <= '2026-11-06' 餵 cTrades();底下的斷言一行不動。
+    """
     helper = _extract_function(html, "needsRebalance")
     ctrades = _extract_function(html, "cTrades")
     result = _run_js(
@@ -110,6 +119,12 @@ def test_ctrades_records_2026_11_06_full_exit(html):
         + f"""
 const fs = require('fs');
 const NAV = JSON.parse(fs.readFileSync({json.dumps(str(NAV))}, 'utf8'));
+const S = NAV.series;
+// ①-a 合成 re-entry 哨兵:11-06 之後 append 一筆 0.67(若有人把下面的切片拿掉,這筆會讓 last/after 斷言炸掉)
+S.date.push('2026-11-09'); S.exposure_signal.push(0.67); S.move_mult.push(1); S.dtp_gated.push(0);
+// ①-b 切到 <= 2026-11-06:測試不再綁 live 資料「11-06 之後永不 re-entry」
+const cut = S.date.findIndex(d => d > '2026-11-06');  // 第一根 > 11-06 的索引 = <= 11-06 的根數(前面已 push 保證找得到)
+for (const k of Object.keys(S)) if (Array.isArray(S[k])) S[k].length = cut;
 const rows = cTrades();
 const hit = rows.find(r => r.date === '2026-11-06') || null;
 const oct30 = rows.find(r => r.date === '2026-10-30') || null;
@@ -154,4 +169,67 @@ process.stdout.write(JSON.stringify(cTrades()));
         {"date": "2026-01-02", "from": 0, "to": 1, "why": "趨勢燈數變化"},
         {"date": "2026-01-03", "from": 1, "to": 0.33, "why": "趨勢燈數變化"},
         {"date": "2026-01-06", "from": 0.33, "to": 0, "why": "趨勢燈數變化"},
+    ]
+
+
+def test_needs_rebalance_two_notch_067_133_not_swallowed(html):
+    """#48 ②:0.67 ↔ 1.33 差 0.66(兩位小數存的兩格),舊門檻 0.67-1e-9 會吞掉;一格(含 0.33→0.67=0.34)仍不列。"""
+    helper = _extract_function(html, "needsRebalance")
+    result = _run_js(
+        helper
+        + """
+const cases = {
+  up_067_to_133:   needsRebalance(1.33, 0.67),   // 兩格 0.66 → 要動(本票修的)
+  down_133_to_067: needsRebalance(0.67, 1.33),   // 兩格 0.66 → 要動(本票修的)
+  one_033_to_067:  needsRebalance(0.67, 0.33),   // 一格 0.34 → 不動
+  one_067_to_033:  needsRebalance(0.33, 0.67),   // 一格 0.34 → 不動
+  one_100_to_133:  needsRebalance(1.33, 1.0),    // 一格 0.33 → 不動
+  one_133_to_100:  needsRebalance(1.0, 1.33),    // 一格 0.33 → 不動
+  two_000_to_067:  needsRebalance(0.67, 0),      // 兩格 0.67 → 要動(既有行為不變)
+  two_033_to_100:  needsRebalance(1.0, 0.33),    // 兩格 0.67 → 要動(既有行為不變)
+  two_133_to_200:  needsRebalance(2.0, 1.33),    // 兩格 0.67 → 要動(既有行為不變)
+  exit_067_to_000: needsRebalance(0, 0.67),      // 平倉一律列入
+};
+process.stdout.write(JSON.stringify(cases));
+"""
+    )
+    assert result == {
+        "up_067_to_133": True,
+        "down_133_to_067": True,
+        "one_033_to_067": False,
+        "one_067_to_033": False,
+        "one_100_to_133": False,
+        "one_133_to_100": False,
+        "two_000_to_067": True,
+        "two_033_to_100": True,
+        "two_133_to_200": True,
+        "exit_067_to_000": True,
+    }
+
+
+def test_ctrades_synthetic_lists_067_133_switch_skips_one_notch(html):
+    """#48 ②:cTrades() 在 0.67→1.33 / 1.33→0.67 兩格轉移各列一筆;0.67→0.33、0.33→0.67 一格不列。"""
+    helper = _extract_function(html, "needsRebalance")
+    ctrades = _extract_function(html, "cTrades")
+    result = _run_js(
+        helper
+        + "\n"
+        + ctrades
+        + """
+const NAV = {series:{
+  date:['2026-01-02','2026-01-03','2026-01-06','2026-01-07','2026-01-08'],
+  //            0→0.67   0.67→1.33  1.33→0.67  0.67→0.33  0.33→0.67
+  //            兩格     兩格(修)   兩格(修)   一格       一格
+  exposure_signal:[0.67,     1.33,       0.67,       0.33,       0.67],
+  move_mult:[1,2,1,1,1],
+  dtp_gated:[0,0,0,0,0],
+}};
+const rows = cTrades().map(({date,from,to}) => ({date,from,to}));
+process.stdout.write(JSON.stringify(rows));
+"""
+    )
+    assert result == [
+        {"date": "2026-01-02", "from": 0, "to": 0.67},
+        {"date": "2026-01-03", "from": 0.67, "to": 1.33},  # ← 舊門檻吞掉的那筆
+        {"date": "2026-01-06", "from": 1.33, "to": 0.67},  # ← 反向也列
     ]
