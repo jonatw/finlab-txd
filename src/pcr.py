@@ -110,6 +110,8 @@ def update_pcr() -> str:
     if (cutoff - start).days > 30:
         start = cutoff - pd.Timedelta(days=30)
     new = _fetch_taifex(start, cutoff)  # 此處 empty = 範圍內應有資料卻沒拿到 = 真故障 → raise 才對
+    from src.sessions import drop_invalid_tw_sessions
+    new = drop_invalid_tw_sessions(new)
     new = new[new.index > last]
     if new.empty:
         return f"pcr: 0 new (last {last.date()})"

@@ -20,6 +20,7 @@ from pathlib import Path
 from zoneinfo import ZoneInfo
 import numpy as np
 import pandas as pd
+from src.sessions import drop_invalid_tw_sessions, drop_weekend_sessions
 
 RAW = Path(__file__).resolve().parents[1] / "data" / "raw"
 MAX_DAILY_MOVE = 0.11  # 台股 ±10% + buffer
@@ -79,7 +80,11 @@ def _yf(symbol: str, auto_adjust: bool, period: str = "1y", tries: int = 4) -> p
 
 def _read(name: str) -> pd.DataFrame:
     df = pd.read_csv(RAW / name, parse_dates=["date"]).set_index("date")
-    return df
+    cleaner = drop_weekend_sessions if name == "move.csv" else drop_invalid_tw_sessions
+    cleaned = cleaner(df)
+    if len(cleaned) != len(df):
+        cleaned.to_csv(RAW / name)
+    return cleaned
 
 
 def update_taiex() -> str:
@@ -91,6 +96,7 @@ def update_taiex() -> str:
     settle_start = df.index[-SETTLE_DAYS] if len(df) > SETTLE_DAYS else df.index[0]
     cand = y[(y.index >= settle_start) & (y.index <= cutoff)][["Open", "High", "Low", "Close"]].dropna()
     cand.columns = ["open", "high", "low", "close"]
+    cand = drop_invalid_tw_sessions(cand)  # Yahoo 曾回傳週日 bar(2026-09-20);台股無週日盤
     prior = df.index[df.index < settle_start]
     last_good = float(df.loc[prior[-1], "close"]) if len(prior) else (float(cand["close"].iloc[0]) if len(cand) else 0.0)
     kept, gap = [], 1
@@ -107,6 +113,7 @@ def update_taiex() -> str:
     add = pd.DataFrame(kept, columns=["date", "open", "high", "low", "close"]).set_index("date")
     out = pd.concat([df, add]).round(2)
     out = out[~out.index.duplicated(keep="last")].sort_index()  # keep=last → 重抓最終值覆寫舊 bar
+    out = drop_invalid_tw_sessions(out)
     out.to_csv(RAW / "taiex_twii.csv")
     n_new = int((add.index > last).sum()); n_fix = len(add) - n_new
     return f"taiex: +{n_new} new, {n_fix} refreshed → {out.index[-1].date()}"
@@ -118,6 +125,7 @@ def update_move() -> str:
     y = _yf("^MOVE", auto_adjust=True)
     settle_start = df.index[-SETTLE_DAYS] if len(df) > SETTLE_DAYS else df.index[0]
     cand = y[y.index >= settle_start]["Close"].dropna()
+    cand = drop_weekend_sessions(cand.to_frame("move"))["move"]
     prior = df.index[df.index < settle_start]
     last_good = float(df.loc[prior[-1], "move"]) if len(prior) else float(df["move"].iloc[-1])
     kept, gap = [], 1
@@ -132,6 +140,7 @@ def update_move() -> str:
     add = pd.DataFrame(kept, columns=["date", "move"]).set_index("date")
     out = pd.concat([df, add]).round(2)
     out = out[~out.index.duplicated(keep="last")].sort_index()
+    out = drop_weekend_sessions(out)
     out.to_csv(RAW / "move.csv")
     n_new = int((add.index > last).sum())
     return f"move: +{n_new} new, {len(add) - n_new} refreshed → {out.index[-1].date()}"
@@ -154,12 +163,14 @@ def update_etf(ticker: str) -> str:
     #    歷史 → 重抓舊 bar 會用當下(可能已漂移/壞)的還原值覆寫掉原本正確的捕捉(實測 2026-06-22
     #    0050 重抓後 +3.59%→+5.33% 錯掉)。指數(^TWII/^MOVE 無除息調整)才安全重抓。ETF 維持 append-only。
     new = y[(y.index > last) & (y.index <= _session_cutoff())]  # 擋 partial today bar(ETF 同台股交易)
+    new = drop_invalid_tw_sessions(new.to_frame("adj"))["adj"]
     kept = [(d, round(float(v) * scale, 4)) for d, v in new.items() if np.isfinite(v) and v > 0]
     if not kept:
         return f"{ticker}: 0 new (last {last.date()})"
     add = pd.DataFrame(kept, columns=["date", "adj"]).set_index("date")
     out = pd.concat([df, add])
     out = out[~out.index.duplicated(keep="last")].sort_index()
+    out = drop_invalid_tw_sessions(out)
     out.to_csv(RAW / fn)
     return f"{ticker}: +{len(add)} → {out.index[-1].date()}"
 

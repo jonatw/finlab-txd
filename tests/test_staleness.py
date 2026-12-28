@@ -74,6 +74,31 @@ def test_main_exposes_move_stale_field():
     assert isinstance(fr["move_stale"], bool)
 
 
+def test_fetch_rejects_sunday_yahoo_bar(tmp_path, monkeypatch):
+    """Yahoo 若回傳週日 bar(回歸 2026-09-20),不得寫入 raw。"""
+    from src import fetch
+    monkeypatch.setattr(fetch, "RAW", tmp_path)
+    stored = pd.DataFrame(
+        {"open": [100.0, 101.0], "high": [100.0, 101.0], "low": [100.0, 101.0],
+         "close": [100.0, 101.0]},
+        index=pd.to_datetime(["2026-09-17", "2026-09-18"]),
+    )
+    stored.index.name = "date"
+    stored.to_csv(tmp_path / "taiex_twii.csv")
+    dates = pd.to_datetime(["2026-09-17", "2026-09-18", "2026-09-20", "2026-09-21"])
+    closes = [100.0, 101.0, 150.0, 102.0]
+    fresh = pd.DataFrame(
+        {"Open": closes, "High": [c * 1.001 for c in closes],
+         "Low": [c * 0.999 for c in closes], "Close": closes}, index=dates)
+    monkeypatch.setattr(fetch, "_yf", lambda *a, **k: fresh)
+    monkeypatch.setattr(fetch, "_session_cutoff", lambda *a, **k: pd.Timestamp("2026-09-21"))
+    fetch.update_taiex()
+    out = pd.read_csv(tmp_path / "taiex_twii.csv", parse_dates=["date"]).set_index("date")
+    assert pd.Timestamp("2026-09-20") not in out.index
+    assert pd.Timestamp("2026-09-21") in out.index
+    assert out.loc["2026-09-21", "close"] == 102.0
+
+
 def test_settling_window_overwrites_stale_preliminary_bar(tmp_path, monkeypatch):
     """回歸 2026-06-23 事件:盤中/preliminary ^TWII bar 被 append-only 永久凍結。
     settling 窗應在後續班次用 Yahoo 最終值覆寫最近 SETTLE_DAYS 內的舊 bar。"""

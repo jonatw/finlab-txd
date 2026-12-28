@@ -21,6 +21,7 @@ from __future__ import annotations
 import json
 from pathlib import Path
 import pandas as pd
+from src.sessions import drop_invalid_tw_sessions
 
 ROOT = Path(__file__).resolve().parents[1]
 RAW = ROOT / "data" / "raw"
@@ -98,9 +99,13 @@ def run() -> dict:
            "taiex_corrections": [], "etf_corrections": [], "etf_flags": [], "etf_exdiv": []}
     try:
         tx = pd.read_csv(RAW / "taiex_twii.csv", parse_dates=["date"]).set_index("date")
+        tx_clean = drop_invalid_tw_sessions(tx)
+        if len(tx_clean) != len(tx):
+            tx_clean.round(2).to_csv(RAW / "taiex_twii.csv")
+            tx = tx_clean
         last = tx.index[-1]
         # --- TAIEX:不一致 → TWSE 權威自動覆寫 ---
-        tw_tx = twse_taiex(last)
+        tw_tx = drop_invalid_tw_sessions(twse_taiex(last))
         rep["twse_last_session"] = str(tw_tx.index[-1].date()) if len(tw_tx) > 0 else None
         sret, tret = tx["close"].pct_change(), tw_tx["close"].reindex(tx.index).pct_change()
         changed = False
@@ -125,8 +130,12 @@ def run() -> dict:
         for no in ETFS:
             path = RAW / f"etf_{no}.csv"
             st = pd.read_csv(path, parse_dates=["date"]).set_index("date")
+            st_clean = drop_invalid_tw_sessions(st)
+            if len(st_clean) != len(st):
+                st_clean.round(4).to_csv(path)
+                st = st_clean
             adj = st["adj"].astype(float)
-            tc = twse_close(no, last)
+            tc = drop_invalid_tw_sessions(twse_close(no, last))
             raw_ret, prev_c = tc.reindex(adj.index).pct_change(), tc.reindex(adj.index).shift(1)
             divmap, divs_ok = etf_distributions(no)      # ETF 配息(yfinance;TWT49U 不含 ETF)
             recon = raw_ret.copy()                       # 重建含息報酬 = raw報酬 + 配息率(配息日才加)

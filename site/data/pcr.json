@@ -1,7 +1,7 @@
 {
   "pcr_as_of": "2026-12-24",
   "pcr_value": 59.95,
-  "threshold_p60": 126.75,
+  "threshold_p60": 127.0,
   "trailing_pctile": 11.9,
   "signal_next": false,
   "pos_text": "空手(P/C 偏低=自滿→避崩盤)",
@@ -17,8 +17,8 @@
     "deploy_date": "2026-06-22",
     "days": 128,
     "nav": 0.98,
-    "benchmark": 0.8154,
+    "benchmark": 0.8187,
     "note": "P/C 反向擇時平行 paper-lane(#133)。不混入 TXD 部署曲線;養 track record 後再決定 standalone vs 與 TXD blend(研究實測 blend 更好)"
   },
-  "generated_at": "2026-12-24T22:16:08+08:00"
+  "generated_at": "2026-12-28T19:53:59+08:00"
 }

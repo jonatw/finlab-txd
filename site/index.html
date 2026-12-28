@@ -576,7 +576,9 @@ function render(){
   try{buildHealth()}catch(e){console.error('health',e)}
   $('#upd').textContent='資料更新至 '+(NAV?NAV.updated:SIG.px_as_of);  // 第一輪就填(占位)→ 不留空再長 → 不位移(CLS/LCP)
   $('#dep').textContent=SIG.status.deploy_date||'—';
-  $('#lanepill').textContent=`paper-lane ${SIG.status.lane_health}`;
+  const _lh=SIG.status.lane_health||'—';
+  const _lhCol=_lh==='RED'?'var(--red)':_lh==='YELLOW'?'var(--amber)':_lh==='GREEN'?'var(--green)':'var(--sub)';
+  $('#lanepill').innerHTML=`paper-lane <span style="color:${_lhCol}">${_lh}</span>`;
   if(SIG.status.stage==='RETIRED'){$('#retired').style.display='block';$('#sigcard').style.opacity=.6;}
   else if(SIG.status.stage==='PAPER'){$('#paper').style.display='block';}
   const lag=Math.round((Date.now()-new Date(SIG.px_as_of))/864e5);
@@ -923,17 +925,18 @@ function buildHealth(){
   $('#hnote').textContent = nl===0
     ? `paper-lane 自 ${HLT.deploy_date} 起算,尚無實單資料 —— 期望帶已備好、每天累積。1 年後回測中位 ×${HLT.p50[P].toFixed(2)}、5% 衰運尾 ×${HLT.p5[P].toFixed(2)}、95% 順風 ×${HLT.p95[P].toFixed(2)}。`
     : `paper-lane 第 ${nl} 天:實際 ×${HLT.live_nav[nl-1].toFixed(3)} vs 同日期望帶 [×${HLT.p5[nl-1].toFixed(3)}, ×${HLT.p95[nl-1].toFixed(3)}]。`;
-  const dd=HLT.dd, SC=Math.max(40,Math.ceil(Math.abs(dd.mdd_full_pct)/5)*5);
+  const dd=HLT.dd, stop=(dd.mdd_backtest_pct!=null?dd.mdd_backtest_pct:dd.mdd_full_pct);
+  const SC=Math.max(40,Math.ceil(Math.abs(stop)/5)*5);
   const w=p=>Math.min(100,Math.abs(p)/SC*100).toFixed(1);
-  const cur=dd.current_pct, breached=cur<=dd.mdd_full_pct, warn=cur<=dd.mdd_2016_pct;
+  const cur=dd.current_pct, breached=cur<=stop, warn=cur<=dd.mdd_2016_pct;
   const pill=breached?'<span class="pill" style="background:rgba(255,107,94,.2);color:#ff6b5e">🚨 破歷史最深 — 斷路</span>':warn?'<span class="pill" style="background:rgba(255,180,84,.2);color:#ffb454">⚠️ 警戒(已超 2016 MDD)</span>':'<span class="pill" style="background:rgba(111,169,140,.2);color:#6fa98c">正常</span>';
   const mk=(p,lab,col)=>`<div style="position:absolute;left:${w(p)}%;top:0;bottom:0;border-left:1px dashed ${col}"><span style="position:absolute;top:-15px;left:-8px;font:9px var(--mono);color:${col};white-space:nowrap">${lab}</span></div>`;
   $('#ddbar').innerHTML=`<div style="margin:6px 0 26px">${pill} &nbsp;當前回撤 <b class="num" style="color:var(--amber)">${cur}%</b></div>
     <div style="position:relative;height:16px;background:rgba(255,255,255,.05);border-radius:3px">
       <div style="position:absolute;left:0;top:0;bottom:0;width:${w(cur)}%;background:rgba(255,107,94,.4);border-radius:3px"></div>
-      ${mk(dd.mdd_2016_pct,'2016 −20%','#8e99a8')}${mk(dd.tail_mdd_pct,'1yr尾 '+dd.tail_mdd_pct+'%','#caa15a')}${mk(dd.mdd_full_pct,'全期 '+dd.mdd_full_pct+'%','#b07d7d')}
+      ${mk(dd.mdd_2016_pct,'2016 '+dd.mdd_2016_pct+'%','#8e99a8')}${mk(dd.tail_mdd_pct,'1yr尾 '+dd.tail_mdd_pct+'%','#caa15a')}${mk(stop,'停錶 '+stop+'%','#b07d7d')}
     </div>
-    <div class="sub" style="margin-top:14px;font-size:11px">當前回撤一旦超過<b>全期 MDD(${dd.mdd_full_pct}%)</b>= 進入前所未見的虧損區 → 真正該停手檢視的訊號(早期警報,非 Sharpe)。1yr 衰運尾 ${dd.tail_mdd_pct}% = bootstrap 估「典型一年內」最深回撤。</div>`;
+    <div class="sub" style="margin-top:14px;font-size:11px">當前回撤一旦超過<b>deploy 前回測 MDD(${stop}%)</b>= 進入前所未見的虧損區 → 真正該停手檢視的訊號(早期警報,非 Sharpe)。此停錶線固定,不隨 live 把全期 MDD 往下推。1yr 衰運尾 ${dd.tail_mdd_pct}% = bootstrap 估「典型一年內」最深回撤。</div>`;
 }
 
 function calcPnl(){const cap=+$('#cap').value,st=$('#start').value,{date,nav,benchmark}=NAV.series;

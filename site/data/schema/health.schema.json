@@ -14,15 +14,18 @@
     "p50": { "type": "array", "items": { "type": "number" }, "description": "回測中位累積路徑" },
     "p75": { "type": "array", "items": { "type": "number" } },
     "p95": { "type": "array", "items": { "type": "number" } },
+    "lane_health": { "type": "string", "enum": ["GREEN", "YELLOW", "RED"], "description": "GREEN=帶內且回撤未觸警戒; YELLOW=跌破 p5 或回撤達 2016+/bootstrap 尾; RED=收盤回撤跌破全期 MDD 停錶線" },
     "live_nav": { "type": "array", "items": { "type": "number" }, "description": "deploy 後實際 NAV(起點正規化=1);初期可能為空" },
+    "live_nav_next_open": { "type": "array", "items": { "type": "number" }, "description": "同一 paper-lane 窗、次日開盤成交對帳 NAV" },
     "live_dates": { "type": "array", "items": { "type": "string", "format": "date" } },
     "dd": {
       "type": "object",
       "required": ["current_pct", "mdd_full_pct"],
       "properties": {
         "current_pct": { "type": "number", "description": "當前回撤 %" },
-        "mdd_2016_pct": { "type": "number" },
-        "mdd_full_pct": { "type": "number", "description": "全期歷史最深回撤;當前回撤破此 = 斷路警報" },
+        "mdd_2016_pct": { "type": "number", "description": "deploy 前 2016+ 回測 MDD;固定警戒線,不隨 live 下修" },
+        "mdd_full_pct": { "type": "number", "description": "全期最深回撤(含 live);僅供對照,停錶線用 mdd_backtest_pct" },
+        "mdd_backtest_pct": { "type": "number", "description": "deploy 前全期回測 MDD;預先登記停錶線,固定不隨 live 更新" },
         "tail_mdd_pct": { "type": "number", "description": "bootstrap 估『典型一年內』最深回撤(5% 尾)" }
       }
     }
