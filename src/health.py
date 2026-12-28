@@ -56,8 +56,10 @@ def evaluate_lane_health(live_nav, p5, dd) -> str:
     tail = float(dd.get("tail_mdd_pct", float("-inf")))
     if current <= mdd_backtest + 1e-9:
         return "RED"
-    n = min(len(live_nav), len(p5))
-    below_p5 = n > 0 and float(live_nav[n - 1]) < float(p5[n - 1])
+    # live 滿 HORIZON(252 格)後 band 不再延長:比「最新 live」對「band 末格 p5[-1]」,
+    # 不可用同期索引 min(n,252)-1 把比較凍結在第 252 格(第 252 天在帶上就永不黃、帶下就永卡黃)。
+    # 真滾動錐 vs 滿一年停用 p5 條件是設計題,留 jonatw 拍;本行只止凍結。
+    below_p5 = len(live_nav) > 0 and len(p5) > 0 and float(live_nav[-1]) < float(p5[min(len(live_nav), len(p5)) - 1])
     if below_p5 or current <= mdd_2016 + 1e-9 or current <= tail + 1e-9:
         return "YELLOW"
     return "GREEN"

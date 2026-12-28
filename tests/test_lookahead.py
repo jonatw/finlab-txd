@@ -2,6 +2,7 @@
 次日開盤成交:隔夜跳空不得記到前一日收盤才算出的新倉上。"""
 import numpy as np
 import pandas as pd
+import pytest
 from src.strategy import build_curve, next_open_pnl, COST_PER_SIDE
 
 ANN = np.sqrt(252)
@@ -72,3 +73,41 @@ def test_next_open_execution_uses_open_fill_not_prior_close(taiex, move):
     past = build_curve(taiex[taiex.index <= cut], move[move.index <= cut])
     common = past.index.intersection(cv.index)
     assert np.allclose(past.loc[common, "pnl_next_open"], cv.loc[common, "pnl_next_open"], atol=1e-12)
+
+
+def _ohlc(rows):
+    df = pd.DataFrame(rows, columns=["date", "open", "high", "low", "close"]).set_index("date")
+    df.index = pd.to_datetime(df.index)
+    return df
+
+
+def test_next_open_missing_open_falls_back_to_prior_close():
+    """缺 open = 開在昨收:整日報酬進 day,不得歸零只剩 −turnover 成本。
+    全程 1x、無調倉 → pnl[D] = overnight + day,直接看得見報酬有沒有蒸發。"""
+    taiex = _ohlc([("2024-01-01", 100, 101, 99, 100),
+                   ("2024-01-02", 100, 103, 99, 102),
+                   ("2024-01-03", np.nan, 105, 101, 104)])  # 缺 open
+    exposure = pd.Series([1.0, 1.0, 1.0], index=taiex.index)
+    pnl = next_open_pnl(taiex, exposure)
+    assert pnl.loc["2024-01-03"] == pytest.approx(104 / 102 - 1.0)  # 昨收 102 → 收 104,整日進 day(無調倉、無成本)
+    # 正常日不受影響(01-02 是 0→1 進場日,開盤調倉照扣 2bps 成本)
+    assert pnl.loc["2024-01-02"] == pytest.approx(102 / 100 - 1.0 - COST_PER_SIDE)
+
+
+def test_next_open_clips_prices_to_limit_band_not_returns():
+    """漲跌停是對昨收夾:夾價格不夾腿。開盤跳空跌停(−10%)後拉回平盤 → 日盤 +11.1% 不得被剪成 +10%;
+    超出 ±10% 的髒價格才夾回 [0.9×昨收, 1.1×昨收]。"""
+    prev = 100.0
+    taiex = _ohlc([("2024-01-01", 100, 101, 99, 100),
+                   ("2024-01-02", 100, 103, 99, prev),
+                   ("2024-01-03", 90, 100, 90, 100)])  # 開盤跌停、收平盤
+    exposure = pd.Series([1.0, 1.0, 1.0], index=taiex.index)
+    pnl = next_open_pnl(taiex, exposure)
+    assert pnl.loc["2024-01-03"] == pytest.approx((90 / prev - 1.0) + (100 / 90 - 1.0))  # −10% + 11.1%
+    assert pnl.loc["2024-01-03"] > 0.0  # 舊版夾腿會算成 −10% + 10% = 0
+
+    dirty = _ohlc([("2024-01-01", 100, 101, 99, 100),
+                   ("2024-01-02", 100, 103, 99, prev),
+                   ("2024-01-03", 80, 125, 80, 120)])  # 髒資料:開 −20%、收 +20%
+    pnl = next_open_pnl(dirty, exposure)
+    assert pnl.loc["2024-01-03"] == pytest.approx((90 / prev - 1.0) + (110 / 90 - 1.0))  # 價格夾到 [90, 110]

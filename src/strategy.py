@@ -88,11 +88,19 @@ def next_open_pnl(taiex: pd.DataFrame, exposure: pd.Series) -> pd.Series:
 
     若把 exposure[D-1] 套進整天 close[D-1]→close[D],等於假設前一日收盤已成交,
     會把隔夜跳空記到尚未能成交的新倉上。
+
+    邊界語意:
+    - 缺 `open` = 開在昨收(整日報酬進 `day`),不可讓 overnight/day 歸零卻照扣 turnover 成本。
+    - 漲跌停是對**昨收**夾,不是對開盤:夾價格(open、close 各對昨收夾 ±10%)而不夾腿 →
+      兩腿自然有界,開盤跳空跌停後拉回平盤(日盤 +11.1%)不會被剪成 +10%。
     """
     idx = taiex["close"].dropna().astype(float)
-    opn = taiex["open"].reindex(idx.index).astype(float)
-    overnight = (opn / idx.shift(1) - 1.0).clip(-0.1, 0.1).fillna(0.0)
-    day = (idx / opn - 1.0).clip(-0.1, 0.1).fillna(0.0)
+    prev = idx.shift(1)
+    opn = taiex["open"].reindex(idx.index).astype(float).fillna(prev)
+    opn = opn.clip(lower=prev * 0.9, upper=prev * 1.1)
+    cls = idx.clip(lower=prev * 0.9, upper=prev * 1.1)
+    overnight = (opn / prev - 1.0).fillna(0.0)
+    day = (cls / opn - 1.0).fillna(0.0)
     pos_overnight = exposure.shift(2).reindex(idx.index).fillna(0.0)
     pos_day = exposure.shift(1).reindex(idx.index).fillna(0.0)
     turnover = (pos_day - pos_overnight).abs().fillna(0.0)
