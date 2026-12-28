@@ -224,7 +224,7 @@ footer b{color:var(--sub)}
     <div style="flex:1;min-width:230px">
       <div class="verdict" id="advice">—</div>
       <div class="gapbar"><div class="gapfill" id="gapfill"></div><div class="gapth" style="left:33.5%"></div></div>
-      <div class="sub" style="font-size:11px">差距條:超過 <span class="mono">0.67</span> 金線才值得動(微調忽略 — 微台整數口本來就反映不出 ⅓ 倉)</div>
+      <div class="sub" style="font-size:11px">差距條:超過 <span class="mono">0.67</span> 金線才值得動(微調忽略 — 微台整數口本來就反映不出 ⅓ 倉);目標 <span class="mono">0x</span> 且你還有倉時一律平倉</div>
     </div>
   </div>
   <div class="note">這是<b>槓桿旋鈕</b>不是股票:2x→1x 是把旋鈕轉小、<b>仍持有 1 倍繼續賺</b>,不是清倉逃跑;只有目標 = 0 才真空手。<br>
@@ -431,11 +431,12 @@ footer b{color:var(--sub)}
   <canvas id="navchart" height="150"></canvas>
   <canvas id="expchart" height="42" style="margin-top:-4px"></canvas>
   <div class="note" id="bnote">—</div>
-  <div style="margin-top:16px"><b style="font-family:var(--serif)">調倉日誌</b> <span class="sub">— 只列「真正需要動手」的調倉(目標變化 ≥ 0.67),小幅微調已摺疊</span></div>
+  <div style="margin-top:16px"><b style="font-family:var(--serif)">調倉日誌</b> <span class="sub">— 只列「真正需要動手」的調倉(目標變化 ≥ 0.67;平倉到 0x 一律列入),小幅微調已摺疊</span></div>
   <details><summary style="font:600 12.5px var(--sans);color:var(--sub)">為什麼差 0.67 才算一次調倉?</summary><div>
     策略的目標倉位只有六個檔:<span class="mono">0、⅓、⅔、1、1⅓、2</span> —— 一格 = ⅓,對應三盞均線燈的其中一盞。<br>
     ・差 <b>0.33</b>(一格)= 只有一盞燈在閃 → 雜訊級微調,而且一般帳戶的 ⅓ 倉換算下來<b>常常不到一口微台</b>,想跟也跟不了。<br>
     ・差 <b>≥ 0.67</b>(兩格)= 兩盞燈同時變、或 MOVE 風險開關切換(×1↔×2)→ 真正的檔位變化,才值得動手。<br>
+    ・目標變成 <b>0x</b>(真空手)時,即使只差 0.33(例如 0.33x → 0x)也一律調倉 —— 空手跟還抱著一檔不是同一件事。<br>
     ・實測過:每個微調都跟,交易次數多一倍、績效<b>沒有</b>比較好 —— 純白付手續費。所以 0.67 不是調出來的神奇參數,是「一格 = ⅓」的自然結果(兩格起跳)。
   </div></details>
   <table id="trades"><thead><tr><th>訊號日</th><th>旋鈕</th><th>動作</th><th>觸發原因</th><th>執行</th></tr></thead><tbody></tbody></table>
@@ -653,7 +654,7 @@ function render(){
     localStorage.tx_myexp=my; $('#ghostN').style.opacity=.9; setNeedle($('#ghostN'),my);
     const diff=SIG.target_exposure-my, ad=Math.abs(diff);
     $('#gapfill').style.width=Math.min(100,ad/2*100)+'%';
-    if(ad>=0.67-1e-9)$('#advice').innerHTML=`<span class="pill p-amb">該調整</span> 目標 ${SIG.target_exposure}x,你 ${my}x → <b>${diff>0?'加到':'減到'} ${SIG.target_exposure}x</b>`;
+    if(needsRebalance(SIG.target_exposure,my))$('#advice').innerHTML=`<span class="pill p-amb">該調整</span> 目標 ${SIG.target_exposure}x,你 ${my}x → <b>${diff>0?'加到':'減到'} ${SIG.target_exposure}x</b>`;
     else $('#advice').innerHTML=`<span class="pill p-grn">不用動</span> 差 ${ad.toFixed(2)},未過 0.67 門檻`;};
   myexp.oninput=calcAdvice; calcAdvice();
   const yr=new Date().getFullYear(), kc=cTrades().filter(r=>r.date.startsWith(yr)).length;
@@ -662,7 +663,7 @@ function render(){
   const calcCtr=()=>{const t=SIG.target_exposure,nv=+$('#navin').value,tx=+$('#taiex').value;
     if(!nv||!tx){$('#ctr').textContent='';return;}
     if(t===0){const myv=parseFloat($('#myexp').value); let s='';
-      if(!isNaN(myv)&&myv>0&&nv&&tx>3000){const cu=Math.round(myv*nv/(tx*10));
+      if(!isNaN(myv)&&needsRebalance(t,myv)&&nv&&tx>3000){const cu=Math.round(myv*nv/(tx*10));
         const d=u=>{const bg=Math.floor(u/20),r1=u-20*bg,sm=Math.floor(r1/5),mi=r1-5*sm;return[['大台',bg],['小台',sm],['微台',mi]].filter(([,c])=>c>0).map(([n,c])=>`${n} ${c} 口`).join(' + ')||'0 口';};
         s=` — <span class="pill p-amb">這樣做</span> 賣掉手上全部 <b>${d(cu)}</b> → 0 口`;}
       $('#ctr').innerHTML=`<b>DTP 關機 / 目標 0x → 全平倉,不持有任何合約</b>${s}`;return;}
@@ -692,9 +693,10 @@ function render(){
       const moves=['大台','小台','微台'].map(n=>[n,(tm[n]||0)-(cm[n]||0)]).filter(([,c])=>c!==0);
       const sells=moves.filter(([,c])=>c<0).map(([n,c])=>`賣 <b>${n} ${-c}</b> 口`);
       const buys =moves.filter(([,c])=>c>0).map(([n,c])=>`買 <b>${n} ${c}</b> 口`);
-      const swap=sells.length&&buys.length, act=Math.abs(myv-t)>=0.67-1e-9;
+      const swap=sells.length&&buys.length, act=needsRebalance(t,myv);
       let tH;
-      if(t===0) tH=`<span class="pill p-amb">DTP 關機 → 全平倉</span> 賣掉手上全部 ${lotsHtml(curU)} → <b>0 口</b>`;
+      if(t===0&&myv>1e-9) tH=`<span class="pill p-amb">DTP 關機 → 全平倉</span> 賣掉手上全部 ${lotsHtml(curU)} → <b>0 口</b>`;
+      else if(t===0) tH=`<span class="pill p-grn">不用換</span> 你已空手,目標 0x`;
       else if(!act) tH=`<span class="pill p-grn">不用換</span> 你 ${myv}x 與目標 ${t}x 差 ${Math.abs(myv-t).toFixed(2)} &lt; 0.67 金線 — 別為了幾 % 的飄移重下單`;
       else if(!moves.length) tH=`<span class="pill p-grn">不用換</span> 你現在 ${lotsHtml(curU)} 已等於目標`;
       else tH=`<span class="pill p-amb">這樣換</span> 從 ${lotsHtml(curU)}(${myv}x)→ ${lotsHtml(tgtU)}(${(tgtU*tx*10/nv).toFixed(2)}x):${[...sells,...buys].join('、')}${swap?` <span class="sub">← <b>換倉</b>:手上微台不夠減,<b>賣大買小</b>湊到目標(同一筆一起送)</span>`:''}`;
@@ -814,10 +816,15 @@ function build631(){const {date,nav,etf_00631L:L}=NAV.series; if(!L)return;
     if(s!=null&&l!=null)ys+=`<span class="pill p-mut" style="margin-right:6px">${y} ${lab}:本策略 <b class="${s<0?'dn':'up'}">${s.toFixed(1)}%</b> vs 正2 <b class="${l<0?'dn':'up'}">${l.toFixed(1)}%</b></span>`;});
   $('#y631').innerHTML=ys;}
 
+/* 0.67 = 兩格才動手;目標 0x 且手上還有倉 = 真空手,無論差距多小都要平倉 */
+function needsRebalance(sig,held){
+  const s=+sig,h=+held;
+  if(s<=1e-9&&h>1e-9)return true;
+  return Math.abs(s-h)>=0.67-1e-9;}
 /* C 規則(0.67 門檻)模擬: 跟單者實際會做的調倉序列 */
 function cTrades(){const {date,exposure_signal,move_mult,dtp_gated}=NAV.series; const rows=[]; let held=0;
   for(let i=0;i<exposure_signal.length;i++){const sig=exposure_signal[i];
-    if(Math.abs(sig-held)>=0.67-1e-9){
+    if(needsRebalance(sig,held)){
       const g=dtp_gated&&dtp_gated[i], gPrev=dtp_gated&&i?dtp_gated[i-1]:0;
       let why;
       if(g) why='🚨 DTP 高波動關機 → 空手';            // DTP 濾網觸發(發瘋日)
