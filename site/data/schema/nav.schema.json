@@ -16,7 +16,8 @@
       "description": "等長平行陣列(以 date 為時間軸,1999 起)。",
       "properties": {
         "date": { "type": "array", "items": { "type": "string", "format": "date" } },
-        "nav": { "type": "array", "items": { "type": "number" }, "description": "策略累積淨值(起點=1)" },
+        "nav": { "type": "array", "items": { "type": "number" }, "description": "策略累積淨值(起點=1);paper-lane 連續口徑 = T+1 收盤→收盤" },
+        "nav_next_open": { "type": "array", "items": { "type": "number" }, "description": "次日開盤成交對帳淨值:隔夜舊倉、開盤後新倉" },
         "benchmark": { "type": "array", "items": { "type": "number" }, "description": "加權指數 buy&hold(不含息)" },
         "exposure_signal": { "type": "array", "items": { "type": "number" } },
         "exposure_held": { "type": "array", "items": { "type": "number" }, "description": "= signal.shift(1) 實際持倉" },

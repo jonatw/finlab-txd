@@ -51,7 +51,7 @@
       "type": "object",
       "properties": {
         "stage": { "type": "string" },
-        "lane_health": { "type": "string" },
+        "lane_health": { "type": "string", "enum": ["GREEN", "YELLOW", "RED"] },
         "deploy_date": { "type": ["string", "null"] }
       }
     },

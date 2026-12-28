@@ -11,7 +11,8 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 from src.strategy import ATR_WIN, DTP_LOOKBACK, DTP_THRESH
-from src.config import PAPER_DEPLOY_DATE, PAPER_STAGE, PAPER_LANE_HEALTH
+from src.config import PAPER_DEPLOY_DATE, PAPER_STAGE
+from src.health import lane_health_for_curve
 import exchange_calendars as xcals
 
 _WEEKDAY_TW = ["週一", "週二", "週三", "週四", "週五", "週六", "週日"]
@@ -236,8 +237,8 @@ def main(now=None, write=True):
                 "threshold_pct": int((1 - DTP_THRESH) * 100), "gated_next": gated_next,
                 "regime": "🚨 市場發瘋(關機)" if gated_next else ("偏高波動" if dtp_ref >= 0.85 else "正常"),
                 "note": f"DTP% = ATR({ATR_WIN})% 佔收盤的 {DTP_LOOKBACK} 日百分位; ≥ top-{int((1-DTP_THRESH)*100)}% = 發瘋日, 次一交易日空手"},
-        "status": {"stage": PAPER_STAGE, "lane_health": PAPER_LANE_HEALTH, "deploy_date": PAPER_DEPLOY_DATE,
-                   "note": f"TXD paper-lane 起算 {PAPER_DEPLOY_DATE}(紙上追蹤,非實單對帳)。已過 look-ahead + overfit 兩道稽核;live 期望 Sharpe ~1.35"},
+        "status": {"stage": PAPER_STAGE, "lane_health": lane_health_for_curve(cv), "deploy_date": PAPER_DEPLOY_DATE,
+                   "note": f"TXD paper-lane 起算 {PAPER_DEPLOY_DATE}(紙上追蹤,非實單對帳)。lane_health 依實單 vs bootstrap p5 與回撤斷路器動態判定(GREEN/YELLOW/RED)。已過 look-ahead + overfit 兩道稽核;live 期望 Sharpe ~1.35"},
         "freshness": {"px_index": str(ref.date()), "move": str(move_as_of.date()),
                       "curve_stale": curve_stale, "market_latest": str(market_latest.date()),
                       "move_lag_bdays": move_lag,
@@ -284,11 +285,13 @@ def main(now=None, write=True):
     nav = {
         "updated": str(ref.date()),
         "haircut_note": "TXD(TX+DTP濾網, Wilder ATR)回測全期 Sharpe 1.40 / MDD -20%; live 合理期望 ~1.35-1.40, 別用回測數字外推",
+        "execution_note": "官方 nav = paper-lane 連續口徑(T+1 收盤→收盤,假設前一日收盤後即可持有新倉)。nav_next_open = 次日開盤成交對帳:隔夜跳空歸舊倉,開盤後才持有新倉。訊號規則未改。",
         "benchmark_note": "benchmark = 加權指數(價格指數, 台指期結算標的; 不含股息)",
         "dtp_note": "DTP% 高波動關機: 昨日 ATR%(Wilder) 衝進 250 日 top-4% → 今日空手(避雙巴); 降 MDD -32%→-20%, CAGR 不動",
         "series": {
             "date": [str(d.date()) for d in cv.index],
             "nav": [round(float(x), 4) for x in cv["strategy"]],
+            "nav_next_open": [round(float(x), 4) for x in cv["nav_next_open"]] if "nav_next_open" in cv.columns else None,
             "benchmark": [round(float(x), 4) for x in cv["benchmark"]],
             "exposure_signal": [round(float(x), 2) for x in exp_sig],
             "exposure_held": [round(float(x), 2) for x in exp_held],

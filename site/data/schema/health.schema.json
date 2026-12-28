@@ -14,7 +14,9 @@
     "p50": { "type": "array", "items": { "type": "number" }, "description": "回測中位累積路徑" },
     "p75": { "type": "array", "items": { "type": "number" } },
     "p95": { "type": "array", "items": { "type": "number" } },
+    "lane_health": { "type": "string", "enum": ["GREEN", "YELLOW", "RED"], "description": "GREEN=帶內且回撤未觸警戒; YELLOW=跌破 p5 或回撤達 2016+/bootstrap 尾; RED=收盤回撤跌破全期 MDD 停錶線" },
     "live_nav": { "type": "array", "items": { "type": "number" }, "description": "deploy 後實際 NAV(起點正規化=1);初期可能為空" },
+    "live_nav_next_open": { "type": "array", "items": { "type": "number" }, "description": "同一 paper-lane 窗、次日開盤成交對帳 NAV" },
     "live_dates": { "type": "array", "items": { "type": "string", "format": "date" } },
     "dd": {
       "type": "object",

@@ -576,7 +576,9 @@ function render(){
   try{buildHealth()}catch(e){console.error('health',e)}
   $('#upd').textContent='資料更新至 '+(NAV?NAV.updated:SIG.px_as_of);  // 第一輪就填(占位)→ 不留空再長 → 不位移(CLS/LCP)
   $('#dep').textContent=SIG.status.deploy_date||'—';
-  $('#lanepill').textContent=`paper-lane ${SIG.status.lane_health}`;
+  const _lh=SIG.status.lane_health||'—';
+  const _lhCol=_lh==='RED'?'var(--red)':_lh==='YELLOW'?'var(--amber)':_lh==='GREEN'?'var(--green)':'var(--sub)';
+  $('#lanepill').innerHTML=`paper-lane <span style="color:${_lhCol}">${_lh}</span>`;
   if(SIG.status.stage==='RETIRED'){$('#retired').style.display='block';$('#sigcard').style.opacity=.6;}
   else if(SIG.status.stage==='PAPER'){$('#paper').style.display='block';}
   const lag=Math.round((Date.now()-new Date(SIG.px_as_of))/864e5);

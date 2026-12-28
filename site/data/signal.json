@@ -14,21 +14,21 @@
     "index_close": 38040.02,
     "ma": {
       "60": 42644.99,
-      "120": 43988.69,
-      "200": 42306.99
+      "120": 43983.49,
+      "200": 42238.14
     },
     "above_ma": [],
     "n_above": 0
   },
   "move": {
     "value": 82.7,
-    "median252": 75.1,
+    "median252": 75.0,
     "regime": "常波",
     "mult": 1
   },
   "dtp": {
-    "percentile": 89.2,
-    "atr_pct": 3.75,
+    "percentile": 89.6,
+    "atr_pct": 3.74,
     "threshold_pct": 4,
     "gated_next": false,
     "regime": "偏高波動",
@@ -36,9 +36,9 @@
   },
   "status": {
     "stage": "PAPER",
-    "lane_health": "GREEN",
+    "lane_health": "YELLOW",
     "deploy_date": "2026-06-17",
-    "note": "TXD paper-lane 起算 2026-06-17(紙上追蹤,非實單對帳)。已過 look-ahead + overfit 兩道稽核;live 期望 Sharpe ~1.35"
+    "note": "TXD paper-lane 起算 2026-06-17(紙上追蹤,非實單對帳)。lane_health 依實單 vs bootstrap p5 與回撤斷路器動態判定(GREEN/YELLOW/RED)。已過 look-ahead + overfit 兩道稽核;live 期望 Sharpe ~1.35"
   },
   "freshness": {
     "px_index": "2026-12-24",

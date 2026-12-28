@@ -5,6 +5,11 @@
     把 deploy 後的真實 NAV 疊上去 —— 掉到 p5 之下 = 低於回測預期(decay 證據)。
  B. DD 斷路器:當前回撤 vs 歷史 MDD(2016+/全期)+ bootstrap 5% 尾 —— 破歷史 MDD = 真正的早期警報。
 
+lane_health(GREEN / YELLOW / RED)對齊 docs/paper-lane-review.md:
+- RED:收盤回撤跌破全期 MDD(預先登記停錶線,MODEL-BREACH)
+- YELLOW:實單跌破同期 p5、當前回撤達 2016+ MDD、或跌破 bootstrap 1 年尾部 MDD
+- GREEN:以上皆未觸發
+
 確定性(seed 固定);每日重算,band 幾乎不動、live 每天長一格。
 誠實:期望帶假設報酬分布不變(stationary);paper-lane 初期資料少 = 無統計檢力,面板先把警戒線畫好等資料長。
 """
@@ -33,8 +38,28 @@ def block_bootstrap_paths(r: np.ndarray, horizon: int, nboot: int, block: int, s
     return paths
 
 
-def main():
-    cv = pd.read_csv(CURVE, parse_dates=["date"]).set_index("date")
+def evaluate_lane_health(live_nav, p5, dd) -> str:
+    """Map paper-lane band + drawdown checks to GREEN / YELLOW / RED.
+
+    Thresholds follow src/health.py semantics and docs/paper-lane-review.md:
+    live below contemporaneous p5 = below backtest expectation; close DD through
+    the full-sample MDD is the pre-registered stop.
+    """
+    current = float(dd["current_pct"])
+    mdd_full = float(dd["mdd_full_pct"])
+    mdd_2016 = float(dd.get("mdd_2016_pct", current))
+    tail = float(dd.get("tail_mdd_pct", current))
+    if current <= mdd_full + 1e-9:
+        return "RED"
+    n = min(len(live_nav), len(p5))
+    below_p5 = n > 0 and float(live_nav[n - 1]) < float(p5[n - 1])
+    if below_p5 or current <= mdd_2016 + 1e-9 or current <= tail + 1e-9:
+        return "YELLOW"
+    return "GREEN"
+
+
+def compute_health(cv: pd.DataFrame) -> dict:
+    """Build the health.json payload from a curve DataFrame (index=date)."""
     pnl = cv["pnl"].astype(float).values
     nav = cv["strategy"].astype(float)
     deploy = pd.Timestamp(PAPER_DEPLOY_DATE)
@@ -50,28 +75,53 @@ def main():
     dd16 = nav16 / nav16.cummax() - 1
     boot_mdd = (paths / np.maximum.accumulate(paths, axis=1) - 1).min(axis=1)
 
+    dd_payload = {
+        "current_pct": round(float(dd.iloc[-1] * 100), 2),
+        "mdd_2016_pct": round(float(dd16.min() * 100), 2),
+        "mdd_full_pct": round(float(dd.min() * 100), 2),
+        "tail_mdd_pct": round(float(np.percentile(boot_mdd, 5) * 100), 2),
+    }
+    live_nav = [round(float(x), 4) for x in live.values]
+    p5 = [round(float(x), 4) for x in pct[0]]
     health = {
         "updated": str(cv.index[-1].date()),
         "deploy_date": str(deploy.date()),
         "horizon": HORIZON,
-        "p5": [round(float(x), 4) for x in pct[0]],
+        "lane_health": evaluate_lane_health(live_nav, p5, dd_payload),
+        "p5": p5,
         "p25": [round(float(x), 4) for x in pct[1]],
         "p50": [round(float(x), 4) for x in pct[2]],
         "p75": [round(float(x), 4) for x in pct[3]],
         "p95": [round(float(x), 4) for x in pct[4]],
-        "live_nav": [round(float(x), 4) for x in live.values],
+        "live_nav": live_nav,
         "live_dates": [str(d.date()) for d in live.index],
-        "dd": {
-            "current_pct": round(float(dd.iloc[-1] * 100), 2),
-            "mdd_2016_pct": round(float(dd16.min() * 100), 2),
-            "mdd_full_pct": round(float(dd.min() * 100), 2),
-            "tail_mdd_pct": round(float(np.percentile(boot_mdd, 5) * 100), 2),
-        },
-        "note": "期望帶 = 策略歷史日報酬 block-bootstrap(21日塊×2000)的 1 年累積分布;假設分布不變。實單掉到 p5 下 = 低於回測預期。paper-lane 初期資料少、無統計檢力。",
+        "dd": dd_payload,
+        "note": "期望帶 = 策略歷史日報酬 block-bootstrap(21日塊×2000)的 1 年累積分布;假設分布不變。實單掉到 p5 下 = 低於回測預期。paper-lane 初期資料少、無統計檢力。lane_health: RED=收盤回撤跌破全期 MDD 停錶線; YELLOW=跌破 p5 或回撤達 2016+/bootstrap 尾; 否則 GREEN。",
     }
+    if "nav_next_open" in cv.columns:
+        live_no = cv["nav_next_open"].astype(float)
+        live_no = live_no[live_no.index >= deploy]
+        if len(live_no):
+            live_no = live_no / live_no.iloc[0]
+            health["live_nav_next_open"] = [round(float(x), 4) for x in live_no.values]
+            health["next_open_note"] = (
+                "live_nav_next_open = 同一 paper-lane 窗、次日開盤成交對帳 NAV(起點=1);"
+                "官方 live_nav 維持收盤→收盤連續口徑,避免改寫紙上追蹤。"
+            )
+    return health
+
+
+def lane_health_for_curve(cv: pd.DataFrame) -> str:
+    return compute_health(cv)["lane_health"]
+
+
+def main():
+    cv = pd.read_csv(CURVE, parse_dates=["date"]).set_index("date")
+    health = compute_health(cv)
     OUT.write_text(json.dumps(health, ensure_ascii=False, separators=(",", ":")))
     d = health["dd"]
-    print(f"✓ health.json: deploy {health['deploy_date']} | live {len(live)} 天 | "
+    print(f"✓ health.json: deploy {health['deploy_date']} | live {len(health['live_nav'])} 天 | "
+          f"lane {health['lane_health']} | "
           f"DD now {d['current_pct']}% (2016 MDD {d['mdd_2016_pct']}%, full {d['mdd_full_pct']}%, tail {d['tail_mdd_pct']}%)")
 
 

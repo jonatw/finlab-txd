@@ -8,6 +8,13 @@ TXD = TX 分級順勢×MOVE 槓桿 + DTP% 高波動關機濾網。
 
 唯一輸入 = 價格指數 OHLC(Yahoo ^TWII)+ MOVE(Yahoo ^MOVE)。不依賴 finlab。
 與 monorepo `scripts/research/txd_trend_movevol_dtp.py` 邏輯逐位元一致(seed 重建 max|diff|=0)。
+
+會計口徑(訊號規則凍結,不在此改):
+- 官方 paper-lane 曲線 `pnl`/`strategy`/`nav` 維持既有 T+1 收盤→收盤連續口徑,
+  避免改寫 live 紙上追蹤與 golden 錨點。
+- `pnl_next_open`/`nav_next_open` 是次日開盤成交的對帳曲線:隔夜跳空仍由舊倉
+  (`exposure.shift(2)`)承擔,開盤調倉後的日盤報酬才由新倉(`exposure.shift(1)`)承擔。
+  這與文件上的「收盤算訊號、下一交易日開盤成交」一致;不得把新訊號套進前一日收盤成交。
 """
 from __future__ import annotations
 import numpy as np
@@ -46,11 +53,14 @@ def build_curve(taiex: pd.DataFrame, move: pd.Series) -> pd.DataFrame:
     gate_sig = dtp.lt(DTP_THRESH) | dtp.isna()  # gate[D]=D 收盤判 D+1 可否交易;warmup(dtp=NaN)→可交易(原 .fillna(True) 是 no-op,誤把 1999 暖機日鎖成空手)
     exposure = raw_exposure * gate_sig
 
-    # 回測(進場 T+1,pos=訊號 shift1=實際持倉)
+    # 官方 paper-lane 回測(進場 T+1,pos=訊號 shift1=實際持倉;收盤→收盤連續口徑)
     pos = exposure.shift(1).fillna(0.0)
     pnl = pos * ret - pos.diff().abs().fillna(0) * COST_PER_SIDE
     nav = (1 + pnl).cumprod()
     bench = (1 + ret).cumprod()
+
+    pnl_next_open = next_open_pnl(taiex, exposure)
+    nav_next_open = (1 + pnl_next_open).cumprod()
 
     return pd.DataFrame(
         {
@@ -60,5 +70,30 @@ def build_curve(taiex: pd.DataFrame, move: pd.Series) -> pd.DataFrame:
             "pnl": pnl,
             "nav": nav,
             "dtp_gated": (~gate_sig.astype(bool)).astype(int),
+            "pnl_next_open": pnl_next_open,
+            "nav_next_open": nav_next_open,
         }
     )
+
+
+def next_open_pnl(taiex: pd.DataFrame, exposure: pd.Series) -> pd.Series:
+    """次日開盤成交的收盤盯市 PnL(對帳用,不改訊號)。
+
+    時序:
+    - D-1 收盤算出 exposure[D-1](MOVE 在 D 開盤前才定案)
+    - D 開盤才成交到 exposure[D-1]
+    - 因此 D 日隔夜(close[D-1]→open[D])仍持有 exposure[D-2]
+    - D 日日盤(open[D]→close[D])持有 exposure[D-1]
+    - 成本在開盤調倉時扣 |Δpos| × 2bps
+
+    若把 exposure[D-1] 套進整天 close[D-1]→close[D],等於假設前一日收盤已成交,
+    會把隔夜跳空記到尚未能成交的新倉上。
+    """
+    idx = taiex["close"].dropna().astype(float)
+    opn = taiex["open"].reindex(idx.index).astype(float)
+    overnight = (opn / idx.shift(1) - 1.0).clip(-0.1, 0.1).fillna(0.0)
+    day = (idx / opn - 1.0).clip(-0.1, 0.1).fillna(0.0)
+    pos_overnight = exposure.shift(2).fillna(0.0)
+    pos_day = exposure.shift(1).fillna(0.0)
+    turnover = (pos_day - pos_overnight).abs().fillna(0.0)
+    return pos_overnight * overnight + pos_day * day - turnover * COST_PER_SIDE
