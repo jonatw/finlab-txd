@@ -658,7 +658,7 @@ function render(){
     else $('#advice').innerHTML=`<span class="pill p-grn">不用動</span> 差 ${ad.toFixed(2)},未過 0.67 門檻`;};
   myexp.oninput=calcAdvice; calcAdvice();
   const yr=new Date().getFullYear(), kc=cTrades().filter(r=>r.date.startsWith(yr)).length;
-  $('#freqline').innerHTML=`今年策略已做 <b>${kc}</b> 次大調倉(長期平均約 19 次/年)。它的本性是<b>慢</b> —— 大部分日子答案都是「不用動」,別每天手癢。`;
+  $('#freqline').innerHTML=`今年策略已做 <b>${kc}</b> 次大調倉(長期平均約 23 次/年)。它的本性是<b>慢</b> —— 大部分日子答案都是「不用動」,別每天手癢。`;
 
   const calcCtr=()=>{const t=SIG.target_exposure,nv=+$('#navin').value,tx=+$('#taiex').value;
     if(!nv||!tx){$('#ctr').textContent='';return;}
@@ -695,9 +695,7 @@ function render(){
       const buys =moves.filter(([,c])=>c>0).map(([n,c])=>`買 <b>${n} ${c}</b> 口`);
       const swap=sells.length&&buys.length, act=needsRebalance(t,myv);
       let tH;
-      if(t===0&&myv>1e-9) tH=`<span class="pill p-amb">DTP 關機 → 全平倉</span> 賣掉手上全部 ${lotsHtml(curU)} → <b>0 口</b>`;
-      else if(t===0) tH=`<span class="pill p-grn">不用換</span> 你已空手,目標 0x`;
-      else if(!act) tH=`<span class="pill p-grn">不用換</span> 你 ${myv}x 與目標 ${t}x 差 ${Math.abs(myv-t).toFixed(2)} &lt; 0.67 金線 — 別為了幾 % 的飄移重下單`;
+      if(!act) tH=`<span class="pill p-grn">不用換</span> 你 ${myv}x 與目標 ${t}x 差 ${Math.abs(myv-t).toFixed(2)} &lt; 0.67 金線 — 別為了幾 % 的飄移重下單`;
       else if(!moves.length) tH=`<span class="pill p-grn">不用換</span> 你現在 ${lotsHtml(curU)} 已等於目標`;
       else tH=`<span class="pill p-amb">這樣換</span> 從 ${lotsHtml(curU)}(${myv}x)→ ${lotsHtml(tgtU)}(${(tgtU*tx*10/nv).toFixed(2)}x):${[...sells,...buys].join('、')}${swap?` <span class="sub">← <b>換倉</b>:手上微台不夠減,<b>賣大買小</b>湊到目標(同一筆一起送)</span>`:''}`;
       html+=`<div style="border-top:1px dashed var(--hair);margin-top:10px;padding-top:8px"><b style="font-size:13px">怎麼從現在換到目標</b>(向上加倉 / 向下減倉都看這)<br>${tH}
@@ -816,11 +814,13 @@ function build631(){const {date,nav,etf_00631L:L}=NAV.series; if(!L)return;
     if(s!=null&&l!=null)ys+=`<span class="pill p-mut" style="margin-right:6px">${y} ${lab}:本策略 <b class="${s<0?'dn':'up'}">${s.toFixed(1)}%</b> vs 正2 <b class="${l<0?'dn':'up'}">${l.toFixed(1)}%</b></span>`;});
   $('#y631').innerHTML=ys;}
 
-/* 0.67 = 兩格才動手;目標 0x 且手上還有倉 = 真空手,無論差距多小都要平倉 */
+/* 兩格才動手。門檻 0.66 而非名目的 0.67:nav.json 訊號存兩位小數,⅔→0.67、1⅓→1.33,
+   兩格最小差 = 1.33−0.67 = 0.66(舊門檻 0.67 會吞掉 MOVE ×1↔×2 在 ⅔ 倉的切換,#48);
+   一格最大差 = 0.67−0.33 = 0.34,不會誤抓。目標 0x 且手上還有倉 = 真空手,無論差距多小都要平倉 */
 function needsRebalance(sig,held){
   const s=+sig,h=+held;
   if(s<=1e-9&&h>1e-9)return true;
-  return Math.abs(s-h)>=0.67-1e-9;}
+  return Math.abs(s-h)>=0.66-1e-9;}
 /* C 規則(0.67 門檻)模擬: 跟單者實際會做的調倉序列 */
 function cTrades(){const {date,exposure_signal,move_mult,dtp_gated}=NAV.series; const rows=[]; let held=0;
   for(let i=0;i<exposure_signal.length;i++){const sig=exposure_signal[i];
