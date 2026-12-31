@@ -1,11 +1,19 @@
 {
-  "validated": false,
-  "skipped": true,
-  "twse_last_session": null,
-  "taiex_corrections": [],
+  "validated": true,
+  "skipped": false,
+  "twse_last_session": "2026-12-30",
+  "taiex_corrections": [
+    {
+      "date": "2026-12-30",
+      "old_close": 39082.23,
+      "new_close": 39075.91,
+      "pt_diff": 6.32,
+      "yahoo_ret_pct": 0.79,
+      "twse_ret_pct": 0.78
+    }
+  ],
   "etf_corrections": [],
   "etf_flags": [],
   "etf_exdiv": [],
-  "error": "HTTPSConnectionPool(host='www.twse.com.tw', port=443): Max retries exceeded with url: /indicesReport/MI_5MINS_HIST?date=20261201&response=js",
   "mismatch": false
 }
